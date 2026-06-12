@@ -1,0 +1,770 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>りんごキャッチゲーム</title>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            background: #000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            overflow: hidden;
+            font-family: 'Press Start 2P', 'Courier New', monospace;
+        }
+
+        #outer {
+            position: relative;
+            width: 480px;
+            height: 640px;
+            border: 4px solid #33cc33;
+            box-shadow: 0 0 30px #33cc33, 0 0 60px #004400, inset 0 0 30px rgba(0,0,0,0.5);
+        }
+
+        /* CRT scanlines */
+        #outer::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: repeating-linear-gradient(
+                0deg,
+                transparent 0px,
+                transparent 3px,
+                rgba(0,0,0,0.08) 3px,
+                rgba(0,0,0,0.08) 4px
+            );
+            pointer-events: none;
+            z-index: 30;
+        }
+
+        canvas {
+            display: block;
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+        }
+
+        .screen {
+            display: none;
+            position: absolute;
+            inset: 0;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            gap: 14px;
+            padding: 28px 24px;
+            background: rgba(0, 0, 0, 0.9);
+            z-index: 20;
+        }
+
+        .screen.active { display: flex; }
+
+        .title {
+            color: #ff4444;
+            font-size: 22px;
+            text-shadow: 3px 3px #880000, 0 0 20px #ff4444;
+            text-align: center;
+            line-height: 1.9;
+        }
+
+        .apple-deco {
+            font-size: 28px;
+            line-height: 1;
+        }
+
+        .subtitle {
+            color: #33cc33;
+            font-size: 8px;
+            text-align: center;
+            letter-spacing: 3px;
+            text-shadow: 0 0 8px #33cc33;
+        }
+
+        .divider {
+            width: 340px;
+            height: 2px;
+            background: linear-gradient(to right, transparent, #33cc33, transparent);
+        }
+
+        .name-label {
+            color: #ffff33;
+            font-size: 8px;
+            text-align: center;
+            margin-bottom: 10px;
+            line-height: 2;
+            text-shadow: 1px 1px #886600;
+        }
+
+        input[type="text"] {
+            background: #000;
+            border: 3px solid #33cc33;
+            color: #33cc33;
+            font-family: 'Press Start 2P', monospace;
+            font-size: 13px;
+            padding: 10px 14px;
+            width: 300px;
+            text-align: center;
+            outline: none;
+            box-shadow: 0 0 8px #33cc33;
+            letter-spacing: 2px;
+        }
+
+        input::placeholder { color: #1a4a1a; }
+
+        .info-box {
+            border: 1px solid #1a4a1a;
+            padding: 10px 16px;
+            width: 340px;
+        }
+
+        .info-box p {
+            color: #aaaaaa;
+            font-size: 7px;
+            line-height: 2.4;
+        }
+
+        .btn {
+            background: #000;
+            border: 3px solid #33cc33;
+            color: #33cc33;
+            font-family: 'Press Start 2P', monospace;
+            font-size: 10px;
+            padding: 12px 20px;
+            cursor: pointer;
+            letter-spacing: 1px;
+            transition: background 0.08s, color 0.08s, box-shadow 0.08s;
+        }
+
+        .btn:hover, .btn:focus {
+            background: #33cc33;
+            color: #000;
+            box-shadow: 0 0 14px #33cc33;
+            outline: none;
+        }
+
+        .btn.red { border-color: #ff4444; color: #ff4444; }
+        .btn.red:hover { background: #ff4444; color: #000; box-shadow: 0 0 14px #ff4444; }
+
+        .btn-row { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+
+        .score-label { color: #888; font-size: 8px; }
+
+        .score-big {
+            color: #ffff33;
+            font-size: 40px;
+            text-shadow: 3px 3px #886600, 0 0 20px #ffff33;
+        }
+
+        .rank-question {
+            color: #ffaaff;
+            font-size: 9px;
+            text-align: center;
+            line-height: 2;
+        }
+
+        .ranking-table {
+            width: 360px;
+            max-height: 260px;
+            overflow-y: auto;
+        }
+
+        .rank-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 8px;
+            padding: 6px 4px;
+            border-bottom: 1px solid #0d2a0d;
+            color: #33cc33;
+        }
+
+        .rank-row.r1 { color: #ffd700; text-shadow: 0 0 6px #ffd700; }
+        .rank-row.r2 { color: #cccccc; }
+        .rank-row.r3 { color: #cd7f32; }
+        .rank-row.mine { color: #ff88ff; text-shadow: 0 0 6px #ff88ff; }
+
+        @keyframes blink {
+            0%, 49% { opacity: 1; }
+            50%, 100% { opacity: 0; }
+        }
+        .blink { animation: blink 0.9s step-end infinite; }
+
+        @keyframes flash {
+            0%, 100% { background: rgba(0,0,0,0.9); }
+            50% { background: rgba(50,0,0,0.9); }
+        }
+        .flash { animation: flash 0.4s 3; }
+
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #000; }
+        ::-webkit-scrollbar-thumb { background: #33cc33; }
+    </style>
+</head>
+<body>
+<div id="outer">
+    <canvas id="gc" width="480" height="640"></canvas>
+
+    <!-- ── Title / Name Input Screen ── -->
+    <div id="s-title" class="screen active">
+        <div class="apple-deco">🍎🍎🍎</div>
+        <div class="title">りんご<br>キャッチ</div>
+        <div class="subtitle">─── APPLE CATCH GAME ───</div>
+        <div class="divider"></div>
+        <div>
+            <p class="name-label">キャラクター名を記入してください</p>
+            <input type="text" id="inp-name" maxlength="10" placeholder="NAME..." autocomplete="off" spellcheck="false" />
+        </div>
+        <div class="info-box">
+            <p>▶ りんごをキャッチ ……… +1 PT</p>
+            <p>▶ 他のフルーツ ………… -1 PT</p>
+            <p>▶ 制限時間 ……………… 60 秒</p>
+            <p>▶ 後半になるほどスピードUP</p>
+            <p>▶ 操作：←→キー / マウス / タップ</p>
+        </div>
+        <button class="btn" id="btn-start">▶ START GAME</button>
+    </div>
+
+    <!-- ── Game Over Screen ── -->
+    <div id="s-gameover" class="screen">
+        <div class="subtitle blink">─── GAME OVER ───</div>
+        <div class="divider"></div>
+        <div class="score-label">FINAL SCORE</div>
+        <div class="score-big" id="disp-score">0000</div>
+        <div class="divider"></div>
+        <div class="rank-question blink">ランキングに参加しますか？</div>
+        <div class="btn-row">
+            <button class="btn" id="btn-rank-yes">▶ 参加する</button>
+            <button class="btn red" id="btn-rank-no">▶ しない</button>
+        </div>
+    </div>
+
+    <!-- ── Ranking Screen ── -->
+    <div id="s-ranking" class="screen">
+        <div class="subtitle">─── RANKING TOP 10 ───</div>
+        <div class="divider"></div>
+        <div class="ranking-table" id="rank-table"></div>
+        <div class="divider"></div>
+        <div class="btn-row">
+            <button class="btn" id="btn-retry">▶ もう一度</button>
+            <button class="btn" id="btn-title">▶ タイトルへ</button>
+        </div>
+    </div>
+</div>
+
+<script>
+// ================================================================
+//  APPLE CATCH GAME  ── retro arcade style
+// ================================================================
+
+const C  = document.getElementById('gc');
+const X  = C.getContext('2d');
+X.imageSmoothingEnabled = false;
+
+const W = 480, H = 640;
+const GAME_TIME = 60;   // seconds
+
+// ── Fruit definitions ──────────────────────────────────────────
+const FRUITS = [
+    { id:'apple',  pt:+1, w:0.55, bc:'#cc1111', sc:'#ff6666', dark:'#881100' },
+    { id:'banana', pt:-1, w:0.13, bc:'#ddcc00', sc:'#ffee66', dark:'#887700' },
+    { id:'orange', pt:-1, w:0.14, bc:'#dd6600', sc:'#ff9944', dark:'#884400' },
+    { id:'grape',  pt:-1, w:0.11, bc:'#8800cc', sc:'#bb44ff', dark:'#440066' },
+    { id:'lemon',  pt:-1, w:0.07, bc:'#cccc00', sc:'#eeee66', dark:'#777700' },
+];
+
+// Branch tip spawn X positions
+const SPAWN_XS = [62, 108, 160, 240, 318, 372, 418];
+
+// ── Game state ─────────────────────────────────────────────────
+let gState    = 'title';
+let pName     = '';
+let score     = 0;
+let elapsed   = 0;
+let timeLeft  = GAME_TIME;
+let lastTS    = 0;
+
+let basketX   = W / 2;
+const BW = 92, BH = 38, BY = H - 78;
+
+let fallers   = [];
+let fxList    = [];
+let spawnAcc  = 0;
+const KEYS    = {};
+
+// ── Utility ────────────────────────────────────────────────────
+const rng   = () => Math.random();
+const irand = n  => Math.floor(rng() * n);
+
+function pickFruit() {
+    let r = rng(), cum = 0;
+    for (const f of FRUITS) { cum += f.w; if (r < cum) return f; }
+    return FRUITS[0];
+}
+
+function spawnInterval() { return Math.max(0.48, 2.0 - elapsed * 0.026); }
+function fallSpeed()     { return 95 + elapsed * 2.75; }
+
+// ── Drawing helpers ────────────────────────────────────────────
+const rect  = (x,y,w,h,c)    => { X.fillStyle=c; X.fillRect(x|0,y|0,w|0,h|0); };
+const circ  = (x,y,r,c)      => { X.fillStyle=c; X.beginPath(); X.arc(x|0,y|0,r,0,Math.PI*2); X.fill(); };
+const ell   = (x,y,rx,ry,c)  => { X.fillStyle=c; X.beginPath(); X.ellipse(x|0,y|0,rx,ry,0,0,Math.PI*2); X.fill(); };
+
+// ── Background ─────────────────────────────────────────────────
+function drawBG() {
+    const g = X.createLinearGradient(0,0,0,H);
+    g.addColorStop(0,   '#040410');
+    g.addColorStop(0.6, '#08183a');
+    g.addColorStop(1,   '#082008');
+    X.fillStyle = g;
+    X.fillRect(0,0,W,H);
+
+    // Stars
+    for (let i = 0; i < 55; i++) {
+        const sx = (i*139+23)%W, sy = (i*97+11)%270;
+        const s  = (i%5===0) ? 2 : 1;
+        rect(sx, sy, s, s, i%7===0 ? '#ffeecc' : '#ffffff');
+    }
+
+    // Moon
+    circ(396, 58, 30, '#ffffcc');
+    circ(408, 50, 24, '#040410');
+
+    // Ground
+    rect(0, H-60, W, 60, '#0b220b');
+    rect(0, H-60, W, 7,  '#163a16');
+    // Grass tufts
+    for (let gx = 0; gx < W; gx += 10) {
+        const gh = 4 + (gx*7)%6;
+        rect(gx, H-60-gh, 5, gh, '#267a22');
+    }
+
+    // Fence
+    X.fillStyle = '#553322';
+    for (let fx2 = 18; fx2 < W; fx2 += 50) {
+        rect(fx2, H-110, 8, 52, '#553322');
+    }
+    rect(0, H-100, W, 5, '#6a4433');
+    rect(0, H-82,  W, 4, '#6a4433');
+}
+
+// ── Tree ───────────────────────────────────────────────────────
+function drawTree() {
+    const tx = W/2;
+
+    // Shadow
+    rect(tx-10, 205, 28, 200, '#1a0a00');
+
+    // Trunk
+    rect(tx-14, 198, 28, 207, '#5c3317');
+    // Bark details
+    rect(tx-8,  240, 4,  45,  '#4a2a10');
+    rect(tx+6,  290, 4,  30,  '#4a2a10');
+    rect(tx-6,  335, 3,  22,  '#4a2a10');
+
+    // Left branches
+    rect(tx-136, 215, 122, 14, '#5c3317');
+    rect(tx-136, 188, 14,  30, '#5c3317');
+    rect(tx-96,  188, 10,  30, '#5c3317');
+    rect(tx-58,  202, 10,  16, '#5c3317');
+
+    // Right branches
+    rect(tx+14, 240, 115, 13, '#5c3317');
+    rect(tx+119, 203, 12, 40, '#5c3317');
+    rect(tx+82,  222, 10, 20, '#5c3317');
+    rect(tx+47,  213, 9,  30, '#5c3317');
+
+    // Upper branches
+    rect(tx-14, 188, 28, 18,  '#5c3317');
+    rect(tx-54, 168, 40, 12,  '#5c3317');
+    rect(tx+14, 172, 40, 12,  '#5c3317');
+
+    // Foliage
+    const blobs = [
+        [tx,    98, 95, 74],
+        [tx-94, 152, 72, 58],
+        [tx+92, 167, 70, 57],
+        [tx-42, 80,  66, 54],
+        [tx+42, 80,  66, 54],
+        [tx-138,157, 46, 40],
+        [tx+130,172, 46, 40],
+        [tx,    65,  60, 48],
+    ];
+    for (const [cx,cy,rx,ry] of blobs) {
+        ell(cx+5, cy+5,  rx,      ry,      '#182a08'); // drop shadow
+        ell(cx,   cy,    rx,      ry,      '#2d6a1f'); // base
+        ell(cx-6, cy-9,  rx*0.68, ry*0.64,'#3d8a2f'); // mid highlight
+        ell(cx-16,cy-16, rx*0.38, ry*0.36,'#52aa3f'); // top highlight
+    }
+}
+
+// ── Fruit sprites ──────────────────────────────────────────────
+function drawFruit(f) {
+    const { ft, x, y, r } = f;
+    const xi = x|0, yi = y|0;
+
+    switch(ft.id) {
+        case 'apple': {
+            circ(xi+2, yi+2, r,   '#550800');  // shadow
+            circ(xi,   yi,   r,   ft.dark);
+            circ(xi,   yi,   r-2, ft.bc);
+            ell(xi-r*0.32, yi-r*0.32, r*0.26, r*0.2, ft.sc);
+            rect(xi-2, yi-r-6, 4, 8, '#331100');
+            ell(xi+5, yi-r-2, 8, 4, '#336600');
+            ell(xi+4, yi-r-3, 4, 3, '#44aa22');
+            break;
+        }
+        case 'banana': {
+            X.save();
+            X.translate(xi, yi);
+            X.rotate(0.38);
+            ell(2,2,   r*1.55, r*0.58, '#886600');
+            ell(0,0,   r*1.45, r*0.52, ft.bc);
+            ell(-r*0.4, -r*0.12, r*0.55, r*0.25, ft.sc);
+            X.restore();
+            rect(xi+r, yi-r*0.5, 5, 6, '#553300');
+            break;
+        }
+        case 'orange': {
+            circ(xi+2, yi+2, r,   '#552200');
+            circ(xi,   yi,   r,   ft.dark);
+            circ(xi,   yi,   r-2, ft.bc);
+            ell(xi-r*0.3, yi-r*0.3, r*0.22, r*0.18, ft.sc);
+            rect(xi-2, yi-r-5, 4, 7, '#331100');
+            ell(xi+5, yi-r-2, 7, 4, '#336600');
+            break;
+        }
+        case 'grape': {
+            const gp = [[0,-r*0.52],[-r*0.62,r*0.18],[r*0.62,r*0.18],[0,r*0.86]];
+            for (const [px,py] of gp) {
+                circ(xi+px+2, yi+py+2, r*0.6,  '#220044');
+                circ(xi+px,   yi+py,   r*0.6,  ft.dark);
+                circ(xi+px,   yi+py,   r*0.5,  ft.bc);
+                ell(xi+px-r*0.14, yi+py-r*0.15, r*0.15, r*0.12, ft.sc);
+            }
+            rect(xi-2, yi-r-6, 4, 8, '#330044');
+            break;
+        }
+        case 'lemon': {
+            ell(xi+2, yi+2, r*1.28, r*0.82, '#664400');
+            ell(xi,   yi,   r*1.22, r*0.78, ft.dark);
+            ell(xi,   yi,   r*1.12, r*0.7,  ft.bc);
+            ell(xi-r*0.36, yi-r*0.26, r*0.3, r*0.2, ft.sc);
+            ell(xi-r*1.22, yi, r*0.18, r*0.12, ft.dark);
+            ell(xi+r*1.22, yi, r*0.18, r*0.12, ft.dark);
+            break;
+        }
+    }
+}
+
+// ── Basket ─────────────────────────────────────────────────────
+function drawBasket() {
+    const bx = basketX|0;
+
+    // Shadow
+    ell(bx, BY+BH+5, BW*0.5, 7, 'rgba(0,0,0,0.45)');
+
+    // Body (trapezoid)
+    X.fillStyle = '#7a4a15';
+    X.beginPath();
+    X.moveTo(bx-BW/2,    BY);
+    X.lineTo(bx+BW/2,    BY);
+    X.lineTo(bx+BW/2-10, BY+BH);
+    X.lineTo(bx-BW/2+10, BY+BH);
+    X.closePath();
+    X.fill();
+
+    // Weave vertical lines
+    for (let wi = 0; wi < BW; wi += 11) {
+        rect(bx-BW/2+wi, BY, 2, BH, '#5a3410');
+    }
+    // Weave horizontal lines
+    for (let hi = 0; hi < BH; hi += 9) {
+        rect(bx-BW/2, BY+hi, BW, 2, hi%18===0 ? '#5a3410' : '#8a5520');
+    }
+
+    // Rim
+    rect(bx-BW/2-5, BY-5, BW+10, 8, '#bb7722');
+    rect(bx-BW/2-3, BY-3, BW+6,  4, '#ffaa44');
+
+    // Handle
+    X.strokeStyle = '#7a4a15';
+    X.lineWidth   = 5;
+    X.beginPath(); X.arc(bx, BY-8, 24, Math.PI, 0); X.stroke();
+    X.strokeStyle = '#bb7722';
+    X.lineWidth   = 2;
+    X.beginPath(); X.arc(bx, BY-8, 24, Math.PI, 0); X.stroke();
+}
+
+// ── HUD ────────────────────────────────────────────────────────
+function drawHUD() {
+    rect(0, 0, W, 54, 'rgba(0,0,0,0.78)');
+    rect(0, 54, W, 3,  '#33cc33');
+
+    // Score
+    X.fillStyle = '#888';
+    X.font = '8px "Press Start 2P"';
+    X.textAlign = 'left';
+    X.fillText('SCORE', 12, 18);
+    X.fillStyle = '#ffff33';
+    X.font = '18px "Press Start 2P"';
+    X.fillText(String(Math.max(0,score)).padStart(4,'0'), 12, 42);
+
+    // Timer (flash red in last 10s)
+    const tColor = timeLeft <= 10 ? '#ff4444' : '#33cc33';
+    if (timeLeft <= 10) {
+        X.globalAlpha = 0.18 + 0.2 * Math.abs(Math.sin(Date.now()*0.012));
+        rect(0,0,W,54,'#ff0000');
+        X.globalAlpha = 1;
+    }
+    X.fillStyle = '#888';
+    X.font = '8px "Press Start 2P"';
+    X.textAlign = 'center';
+    X.fillText('TIME', W/2, 18);
+    X.fillStyle = tColor;
+    X.font = '18px "Press Start 2P"';
+    X.fillText(String(timeLeft).padStart(2,'0'), W/2, 42);
+
+    // Player name
+    X.fillStyle = '#88aaff';
+    X.font = '7px "Press Start 2P"';
+    X.textAlign = 'right';
+    X.fillText(pName.substring(0,8).toUpperCase(), W-12, 18);
+    X.fillStyle = '#556655';
+    X.font = '7px "Press Start 2P"';
+    X.fillText('APPLE+1  OTHER-1', W-12, 42);
+}
+
+// ── Score pop effects ──────────────────────────────────────────
+function drawFX() {
+    X.save();
+    for (const e of fxList) {
+        X.globalAlpha = e.a;
+        X.fillStyle   = e.c;
+        X.font        = '13px "Press Start 2P"';
+        X.textAlign   = 'center';
+        X.fillText(e.t, e.x|0, e.y|0);
+    }
+    X.restore();
+}
+
+// ── Spawn ──────────────────────────────────────────────────────
+function spawn() {
+    const ft = pickFruit();
+    const sx = SPAWN_XS[irand(SPAWN_XS.length)] + (rng()-0.5)*22;
+    fallers.push({
+        ft,
+        x: sx,
+        y: 192 + rng()*22,
+        r: 13 + irand(5),
+        vy: fallSpeed() * (0.82 + rng()*0.36),
+        phase: rng()*Math.PI*2,
+        wobble: (rng()-0.5)*1.6,
+    });
+}
+
+// ── Update ─────────────────────────────────────────────────────
+function update(dt) {
+    // Basket control
+    if (KEYS['ArrowLeft']  || KEYS['a'] || KEYS['A']) basketX -= 295*dt;
+    if (KEYS['ArrowRight'] || KEYS['d'] || KEYS['D']) basketX += 295*dt;
+    basketX = Math.max(BW/2, Math.min(W-BW/2, basketX));
+
+    // Spawn
+    spawnAcc += dt;
+    const iv = spawnInterval();
+    while (spawnAcc >= iv) { spawn(); spawnAcc -= iv; }
+
+    // Fallers
+    const bL = basketX - BW/2, bR = basketX + BW/2;
+    const bT = BY - 4,          bB = BY + BH;
+
+    for (let i = fallers.length-1; i >= 0; i--) {
+        const f = fallers[i];
+        f.y += f.vy * dt;
+        f.x += Math.sin(f.phase + f.y*0.032) * f.wobble;
+
+        // Catch?
+        if (f.y+f.r >= bT && f.y-f.r <= bB &&
+            f.x+f.r*0.55 >= bL && f.x-f.r*0.55 <= bR) {
+            score += f.ft.pt;
+            fxList.push({
+                x: f.x, y: BY-18,
+                t: f.ft.pt > 0 ? '+1' : '-1',
+                c: f.ft.pt > 0 ? '#ffff22' : '#ff4444',
+                a: 1, vy: -85,
+            });
+            fallers.splice(i,1);
+            continue;
+        }
+        if (f.y - f.r > H+10) fallers.splice(i,1);
+    }
+
+    // FX
+    for (let i = fxList.length-1; i >= 0; i--) {
+        const e = fxList[i];
+        e.y += e.vy*dt;
+        e.a -= dt*1.9;
+        if (e.a <= 0) fxList.splice(i,1);
+    }
+}
+
+// ── Game loop ──────────────────────────────────────────────────
+function loop(ts) {
+    if (gState !== 'playing') return;
+
+    const dt = Math.min((ts-lastTS)/1000, 0.05);
+    lastTS = ts;
+    elapsed  += dt;
+    timeLeft  = Math.max(0, GAME_TIME - Math.floor(elapsed));
+
+    update(dt);
+
+    drawBG();
+    drawTree();
+    for (const f of fallers) drawFruit(f);
+    drawBasket();
+    drawHUD();
+    drawFX();
+
+    if (elapsed >= GAME_TIME) { endGame(); return; }
+    requestAnimationFrame(loop);
+}
+
+// ── State management ───────────────────────────────────────────
+function hideAll() {
+    ['s-title','s-gameover','s-ranking'].forEach(id =>
+        document.getElementById(id).classList.remove('active'));
+}
+
+function showScreen(id) {
+    hideAll();
+    document.getElementById(id).classList.add('active');
+}
+
+function startGame() {
+    score = 0; elapsed = 0; timeLeft = GAME_TIME;
+    fallers = []; fxList = []; spawnAcc = 0;
+    basketX = W/2;
+    gState  = 'playing';
+    hideAll();
+    lastTS = performance.now();
+    requestAnimationFrame(loop);
+}
+
+function endGame() {
+    gState = 'gameover';
+    document.getElementById('disp-score').textContent =
+        String(score).padStart(4,'0');
+    showScreen('s-gameover');
+}
+
+// ── Ranking (localStorage) ─────────────────────────────────────
+const RANK_KEY = 'appleGame_rank_v2';
+
+function loadRanking() {
+    try { return JSON.parse(localStorage.getItem(RANK_KEY)) || []; }
+    catch { return []; }
+}
+
+function pushScore(name, pts) {
+    const r = loadRanking();
+    r.push({ n: name, s: pts, d: new Date().toLocaleDateString('ja-JP') });
+    r.sort((a,b) => b.s - a.s);
+    r.length = Math.min(r.length, 10);
+    localStorage.setItem(RANK_KEY, JSON.stringify(r));
+    return r;
+}
+
+function renderRanking(highlightIdx = -1) {
+    const r   = loadRanking();
+    const el  = document.getElementById('rank-table');
+    if (!r.length) {
+        el.innerHTML = '<div style="color:#333;font-size:8px;text-align:center;padding:24px">NO DATA YET</div>';
+        return;
+    }
+    const medals = ['r1','r2','r3'];
+    el.innerHTML = r.map((e,i) => {
+        const cls  = highlightIdx===i ? 'mine' : (medals[i]||'');
+        const star = highlightIdx===i ? '★ '  : '';
+        return `<div class="rank-row ${cls}">
+            <span>${String(i+1).padStart(2,'0')}. ${e.n.substring(0,8).toUpperCase()}</span>
+            <span>${star}${e.s} PT</span>
+        </div>`;
+    }).join('');
+}
+
+// ── Controls ───────────────────────────────────────────────────
+window.addEventListener('keydown', e => { KEYS[e.key] = true; });
+window.addEventListener('keyup',   e => { KEYS[e.key] = false; });
+
+C.addEventListener('mousemove', e => {
+    if (gState !== 'playing') return;
+    const r = C.getBoundingClientRect();
+    basketX = (e.clientX - r.left) * (W / r.width);
+    basketX = Math.max(BW/2, Math.min(W-BW/2, basketX));
+});
+
+C.addEventListener('touchmove', e => {
+    e.preventDefault();
+    if (gState !== 'playing') return;
+    const r = C.getBoundingClientRect();
+    basketX = (e.touches[0].clientX - r.left) * (W / r.width);
+    basketX = Math.max(BW/2, Math.min(W-BW/2, basketX));
+}, { passive: false });
+
+// ── Buttons ────────────────────────────────────────────────────
+document.getElementById('btn-start').onclick = () => {
+    const inp = document.getElementById('inp-name');
+    const n   = inp.value.trim();
+    if (!n) {
+        inp.style.borderColor  = '#ff4444';
+        inp.style.boxShadow    = '0 0 10px #ff4444';
+        setTimeout(() => {
+            inp.style.borderColor = '#33cc33';
+            inp.style.boxShadow   = '0 0 8px #33cc33';
+        }, 1200);
+        return;
+    }
+    pName = n;
+    startGame();
+};
+
+document.getElementById('inp-name').addEventListener('keydown', e => {
+    if (e.key === 'Enter') document.getElementById('btn-start').click();
+});
+
+document.getElementById('btn-rank-yes').onclick = () => {
+    const rank = pushScore(pName, score);
+    const idx  = rank.findIndex(e => e.n === pName && e.s === score);
+    renderRanking(idx);
+    showScreen('s-ranking');
+};
+
+document.getElementById('btn-rank-no').onclick = () => {
+    renderRanking();
+    showScreen('s-ranking');
+};
+
+document.getElementById('btn-retry').onclick  = () => startGame();
+document.getElementById('btn-title').onclick  = () => showScreen('s-title');
+
+// ── Responsive scaling ─────────────────────────────────────────
+function resize() {
+    const scale = Math.min(window.innerWidth / W, window.innerHeight / H, 1.5);
+    const outer = document.getElementById('outer');
+    outer.style.transform       = `scale(${scale})`;
+    outer.style.transformOrigin = 'center center';
+}
+window.addEventListener('resize', resize);
+resize();
+
+// Initial canvas draw (visible behind title screen)
+drawBG();
+drawTree();
+</script>
+</body>
+</html>
